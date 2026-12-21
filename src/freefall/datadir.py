@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .app_notes import FILE_NAME as NOTES_FILE
+from .latency import LATENCY_FILE
 
 TASKS_FILE = "tasks.sqlite"
 CATALOG_DIR = "catalog"
@@ -150,6 +151,9 @@ def stores(data_dir: str | Path) -> list[Store]:
     notes = folder / NOTES_FILE
     if notes.exists():
         out.append(Store(NOTES_FILE, "per-app notes", _tree_size(notes), _notes_problem(notes)))
+    latency = folder / LATENCY_FILE
+    if latency.exists():
+        out.append(Store(LATENCY_FILE, "how long each model takes here", _tree_size(latency)))
     tasks = folder / TASKS_FILE
     if tasks.exists():
         out.append(Store(TASKS_FILE, "tasks, notes and history", _tree_size(tasks), _tasks_problem(tasks)))

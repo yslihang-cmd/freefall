@@ -33,6 +33,7 @@ from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
+from ..providers.chain import build_chain
 from ..redact import error_text, redact
 from ..safety.acting import AgentActing, LockUnavailable
 from ..safety import egress
@@ -165,6 +166,17 @@ def _point(value):
     if type(x) not in (int, float) or type(y) not in (int, float) or not (math.isfinite(x) and math.isfinite(y)):
         return None
     return {"x": float(x), "y": float(y)}
+
+
+def _ledger(cfg):
+    """The latency ledger in Freefall's data folder (what each model cost here).
+
+    It is a hint, never a requirement: a folder that cannot be written to
+    still runs, it just measures again next time.
+    """
+    from ..latency import LatencyLedger
+
+    return LatencyLedger.in_data_dir(cfg.data_dir)
 
 
 def log(line: str) -> None:
@@ -996,7 +1008,15 @@ class Session:
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
         b = SessionBrain(
-            provider=model or get_provider(provider or cfg.provider, cfg),
+            provider=model
+            or build_chain(
+                provider or cfg.provider,
+                cfg,
+                ledger=_ledger(cfg),
+                # The caller may be limited to a few providers (allowed_providers):
+                # its fallbacks stay within that gate, not the user's whole list.
+                restrict_fallbacks=True,
+            ),
             decider=decision,
             ring=self.ring,
             executor=sink,

@@ -112,6 +112,17 @@ def _config_from_args(args) -> Config:
     return cfg
 
 
+def _ledger(cfg: Config):
+    """The latency ledger in Freefall's data folder (what each model cost here).
+
+    It is a hint, never a requirement: a folder that cannot be written to
+    still runs, it just measures again next time.
+    """
+    from .latency import LatencyLedger
+
+    return LatencyLedger.in_data_dir(cfg.data_dir)
+
+
 def _key_vendor(spec: str) -> str | None:
     """The vendor whose key a spec needs (None = no key needed)."""
     vendor, rest = split_spec(spec)
@@ -906,6 +917,7 @@ async def _run_async(args, cfg: Config) -> int:
     from .clock import SessionClock
     from .decide import get_decider
     from .providers import get_provider
+    from .providers.chain import build_chain
     from .providers._http import aclose_all
     from .safety import KillSwitch, SafetyGate, terminal_confirm
     from .tasks import TaskStore
@@ -918,7 +930,9 @@ async def _run_async(args, cfg: Config) -> int:
     mode = "LIVE" if live else "dry-run (nothing is injected)"
     out(f"freefall {__version__} | mode={mode} | session {tele.session_id}")
 
-    provider = get_provider(cfg.provider, cfg)
+    provider = build_chain(cfg.provider, cfg, ledger=_ledger(cfg))
+    for note in getattr(provider, "notes", []):
+        out(f"note: {note}")
     for note in cfg.kept_local:
         out(f"note: {note}")
     decider_spec = cfg.decider

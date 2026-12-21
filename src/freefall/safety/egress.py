@@ -152,3 +152,19 @@ def check(kind: str, spec: object, cfg: Config) -> str:
         f"{kind} {spec!r} is not allowed: a caller can choose only {', '.join(repr(a) for a in allowed)}"
         f" (add others to {setting} in your config) or one that stays on this computer"
     )
+
+
+def allowed(kind: str, spec: object, cfg: Config) -> bool:
+    """`check` without the raise: is `spec` one the user configured, or local?
+
+    The fallback planners a caller is handed come from the user's own
+    config, but the caller-facing server still only offers them when they
+    pass the same gate the caller's named provider does: otherwise a client
+    restricted to a few providers would have its screen fall back to any
+    provider the user named anywhere in their config.
+    """
+    try:
+        check(kind, spec, cfg)
+        return True
+    except ValueError:
+        return False

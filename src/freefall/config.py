@@ -103,6 +103,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Where the screen and the voice go: a cloned repo must not pick
         # another company than the one the user chose.
         "provider",
+        "provider_fallbacks",
         "stt",
         "stt_early",
         # Live mode streams screen frames and the microphone to live_provider,
@@ -209,6 +210,15 @@ class Config:
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
+    # Other planners to try when this one is too slow or fails, in this
+    # order: "vendor:model", like `provider`. Only the user's own config or
+    # the environment may set them (a cloned repo may not add one: it
+    # would send the screen to another company). A planner on this computer
+    # keeps its fallbacks on this computer too (public #1220).
+    provider_fallbacks: list[str] = field(default_factory=list)
+    # Seconds one planner call may take before it is given up on. 0: no
+    # limit of its own, the run's own `max_seconds` is the budget.
+    provider_timeout_s: float = 0.0
 
     # safety
     risk_threshold: float = 0.6  # normalized 0..1; at or above needs confirmation
