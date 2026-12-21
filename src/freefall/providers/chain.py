@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import AsyncIterator, Sequence
+from typing import AsyncIterator, Callable, Sequence
 
 from ..config import Config, split_spec
 from ..latency import LatencyLedger
@@ -201,10 +201,14 @@ class ChainedProvider:
                 if remaining <= 0:
                     raise self._timeout(provider, timeout_s)
                 try:
-                    chunk = await asyncio.wait_for(sender.__anext__(), remaining)
+                    # asyncio.timeout, not wait_for: on 3.11 a cancel that lands
+                    # in the same loop step as a wait_for result is dropped, and
+                    # a brain-cancelling turn would hang on it.
+                    async with asyncio.timeout(remaining):
+                        chunk = await sender.__anext__()
                 except StopAsyncIteration:
                     return
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     raise self._timeout(provider, timeout_s) from None
                 yield chunk
         finally:
@@ -235,6 +239,7 @@ def build_chain(
     *,
     ledger: LatencyLedger | None = None,
     restrict_fallbacks: bool = False,
+    make_provider: Callable[[str, Config], Provider] | None = None,
 ) -> ChainedProvider:
     """The planner the brain runs with: the configured model, and the
     fallbacks the user configured next to it.
@@ -243,6 +248,10 @@ def build_chain(
     may be limited to a few providers, so a fallback only counts when that
     client is allowed to reach it. The CLI is the user's own machine and
     trusts their whole fallback list.
+
+    `make_provider` is how each spec turns into a provider. It defaults to
+    the registry, but the CLI and server pass their own lookup so a test
+    (or a build step) that swaps that lookup for a fake keeps working.
 
     The models are the ones the user named, in their order. A model already
     measured to be too slow for the budget is left out: it could not answer
@@ -255,9 +264,13 @@ def build_chain(
     send clicks to the wrong place.
     """
     from ..safety.egress import allowed, is_local
-    from . import get_provider  # local import: the registry imports this package
+    make = make_provider
+    if make is None:
+        from . import get_provider  # the registry imports this package
 
-    primary = get_provider(spec, cfg)
+        make = get_provider
+
+    primary = make(spec, cfg)
     plan: list[tuple[str, Provider]] = [(spec, primary)]
     notes: list[str] = []
 
@@ -276,7 +289,7 @@ def build_chain(
             )
             continue
         try:
-            provider = get_provider(fallback, cfg)
+            provider = make(fallback, cfg)
         except Exception as exc:  # a typo in the config must not stop the run
             notes.append(f"{fallback} skipped: {exc}")
             continue

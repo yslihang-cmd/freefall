@@ -930,7 +930,7 @@ async def _run_async(args, cfg: Config) -> int:
     mode = "LIVE" if live else "dry-run (nothing is injected)"
     out(f"freefall {__version__} | mode={mode} | session {tele.session_id}")
 
-    provider = build_chain(cfg.provider, cfg, ledger=_ledger(cfg))
+    provider = build_chain(cfg.provider, cfg, ledger=_ledger(cfg), make_provider=get_provider)
     for note in getattr(provider, "notes", []):
         out(f"note: {note}")
     for note in cfg.kept_local:

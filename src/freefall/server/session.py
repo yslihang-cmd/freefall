@@ -1016,6 +1016,9 @@ class Session:
                 # The caller may be limited to a few providers (allowed_providers):
                 # its fallbacks stay within that gate, not the user's whole list.
                 restrict_fallbacks=True,
+                # build providers through session's own lookup so a test that
+                # swaps it for a fake still controls what the brain plans with.
+                make_provider=get_provider,
             ),
             decider=decision,
             ring=self.ring,
