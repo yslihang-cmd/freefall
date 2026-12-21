@@ -86,8 +86,11 @@ TARGET_NOT_IN_FRONT = "target app is not in front; nothing was typed"
 RETARGET_WAIT_S = 0.5
 # Apps a pending click is never typed into, without asking (lower case):
 # password, authorization and Touch ID sheets, Gatekeeper and other system
-# dialogs, notification alerts. CoreServicesUIAgent's real id is
-# com.apple.coreservices.uiagent; both spellings are listed.
+# dialogs, notification alerts. macOS lists bundle ids (CoreServicesUIAgent's
+# real id is com.apple.coreservices.uiagent; both spellings are listed);
+# Windows names the equivalent system processes, since the Windows reader's
+# `bundle_id` is the process's executable name (consent/UAC, the task
+# manager, the Settings and Search hosts, Windows Update, unattended setup).
 ADOPT_NEVER = frozenset(
     {
         "com.apple.securityagent",
@@ -95,6 +98,16 @@ ADOPT_NEVER = frozenset(
         "com.apple.coreservices.uiagent",
         "com.apple.usernotificationcenter",
         "com.apple.localauthentication.uiagent",
+        # Windows system / system-dialog processes:
+        "consent.exe",
+        "consentui.exe",
+        "taskmgr.exe",
+        "taskhostw.exe",
+        "sihost.exe",
+        "searchui.exe",
+        "wusa.exe",
+        "unattend.exe",
+        "unattended.exe",
     }
 )
 RETARGET_POLL_S = 0.05
@@ -210,6 +223,10 @@ class BrainConfig:
     draw_visible: bool = False
     # The Freefall app client runs the lines: it can `open "Name"` (prompt.py).
     app_client: bool = False
+    # The CLI opens apps itself (a Windows opener: launch + wait for the
+    # window). When set, the planner is told it can `open` on a live run even
+    # without the app client.
+    can_open_apps: bool = False
     # Background mode: input goes to one app's pid, so global shortcuts
     # (Spotlight, Start, the app switcher) never reach the system. They are
     # refused here with feedback, and the rest of that turn is skipped: its
@@ -1793,6 +1810,7 @@ class Brain:
             platform=self.cfg.platform,
             language=self.cfg.language,
             app_client=self.cfg.app_client,
+            can_open_apps=self.cfg.can_open_apps,
             draw=self.cfg.draw,
             draw_visible=self.cfg.draw_visible,
         )

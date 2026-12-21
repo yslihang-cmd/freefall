@@ -6,16 +6,20 @@ after the prompt an approved `type` or `press` would land in the terminal.
 The brain records the app in front when a prompt opens and, before the next
 keyboard line, activates it again and checks it is frontmost
 (`bring_to_front`); if it cannot, the line is refused and nothing is typed.
-Activation is asked of AppKit first; `activateWithOptions_` is deprecated
-from macOS 14 and may be declined for a process that is not an app with a
-main run loop (the CLI), so when the target is not read back in front the
-app is opened by its bundle id (`/usr/bin/open -b`) and read back again.
 
-macOS only. The frontmost app is read from LaunchServices (`lsappinfo`),
-which is always current: NSWorkspace's frontmostApplication is refreshed on
-the main run loop, which the CLI does not run, so it can be stale. Other
-platforms have no reader (`make_front_app` returns None): no target is
-recorded and keyboard lines go to whichever app has focus, as before.
+macOS: Activation is asked of AppKit first; `activateWithOptions_` is
+deprecated from macOS 14 and may be declined for a process that is not an
+app with a main run loop (the CLI), so when the target is not read back in
+front the app is opened by its bundle id (`/usr/bin/open -b`) and read back
+again. The frontmost app is read from LaunchServices (`lsappinfo`), which is
+always current: NSWorkspace's frontmostApplication is refreshed on the main
+run loop, which the CLI does not run, so it can be stale.
+
+Windows: the same contract is served by `WindowsFrontApp` over Win32
+(`GetForegroundWindow`, `EnumWindows`, `SetForegroundWindow` with an
+`AttachThreadInput` escalation). Where macOS records a bundle id, Windows
+identifies a process by its executable name; where macOS `open -b` re-opens a
+bundle, the Windows fallback re-activates the process's own window.
 """
 
 from __future__ import annotations
@@ -113,6 +117,57 @@ class MacFrontApp:
         return done.returncode == 0
 
 
+class WindowsFrontApp:
+    """The Windows side of the same `FrontApp` contract, over the Win32
+    helpers in `freefall._win32` (no new dependency).
+
+    The brain calls only the protocol methods; the two-stage
+    `activate` / `open_app` split mirrors macOS: `activate` is the light
+    `SetForegroundWindow` ask, `open_app` is the escalated
+    `AttachThreadInput` re-activation. `bring_to_front` reads the front app
+    back either way, so a refused activation still fails closed.
+    """
+
+    def __init__(self) -> None:
+        from .. import _win32
+
+        self._w = _win32
+
+    def front_pid(self) -> int | None:
+        try:
+            return self._w.foreground_pid()
+        except Exception:
+            return None
+
+    def activate(self, pid: int) -> bool:
+        try:
+            return self._w.bring_window_front(self._w.main_window(pid), attach=False)
+        except Exception:
+            return False
+
+    def open_app(self, pid: int) -> bool:
+        try:
+            return self._w.bring_window_front(self._w.main_window(pid), attach=True)
+        except Exception:
+            return False
+
+    def bundle_id(self, pid: int) -> str | None:
+        try:
+            return self._w.process_name(pid)
+        except Exception:
+            return None
+
+    def app_name(self, pid: int) -> str | None:
+        """The main window's caption, printable and capped, else the process
+        name: the same prompt-facing label macOS derives from the display name."""
+        try:
+            name = (self._w.window_title(self._w.main_window(pid)) or "").strip()
+            name = "".join(ch for ch in name if ch.isprintable())[:60].strip()
+            return name or self._w.process_name(pid)
+        except Exception:
+            return None
+
+
 def bring_to_front(
     front: FrontApp,
     pid: int,
@@ -142,4 +197,11 @@ def bring_to_front(
 
 
 def make_front_app() -> FrontApp | None:
-    return MacFrontApp() if sys.platform == "darwin" else None
+    """The front-app reader for this platform: the macOS reader, the Windows
+    reader, or None on other platforms (no target is recorded and keyboard
+    lines go to whichever app has focus, as before)."""
+    if sys.platform == "darwin":
+        return MacFrontApp()
+    if sys.platform == "win32":
+        return WindowsFrontApp()
+    return None

@@ -44,11 +44,15 @@ class ExecResult:
 
 
 class Executor:
-    def __init__(self, backend, clock: SessionClock, killswitch: KillSwitch | None = None, live: bool = False):
+    def __init__(self, backend, clock: SessionClock, killswitch: KillSwitch | None = None, live: bool = False, opener=None):
         self.backend = backend
         self.clock = clock
         self.killswitch = killswitch or KillSwitch()
         self.live = live
+        # `opener(name) -> OpenResult` launches a cold app and waits for its
+        # window (the Windows CLI path, no app client). None elsewhere: live
+        # `open` then keeps the `needs the Freefall app client` behaviour.
+        self.opener = opener
         self.user_event_count: Callable[[], int] | None = None
         self.held = HeldState()
         # Where the last posted pointer event went, and where the held mouse
@@ -63,8 +67,18 @@ class Executor:
             res.error = "element commands need a client with an element table"
             return res
         if cmd.verb == "open" and self.live:
-            # Opening apps and folders is done by the Freefall app client.
-            res.error = "open needs the Freefall app client"
+            # Opening apps and folders is done by the Freefall app client on
+            # macOS; on Windows the CLI opens them itself through `self.opener`
+            # (launch, then wait for the window to be ready) so a cold start
+            # does not lose its input.
+            if self.opener is None:
+                res.error = "open needs the Freefall app client"
+                return res
+            result = await asyncio.to_thread(self.opener, str(cmd.args.get("text", "")))
+            res.posted_t = self.clock.now()
+            res.opened_app = result.name
+            res.opened_kind = "app"
+            res.error = result.status  # None when the window is up and ready
             return res
         if cmd.verb == "copy" and self.live:
             res.error = "copy needs the Freefall app client"

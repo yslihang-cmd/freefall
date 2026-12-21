@@ -14,7 +14,7 @@ import subprocess
 import pytest
 
 from freefall.act import focus
-from freefall.act.focus import MacFrontApp, bring_to_front, make_front_app
+from freefall.act.focus import MacFrontApp, WindowsFrontApp, bring_to_front, make_front_app
 from freefall.brain import loop
 from freefall.brain.loop import TARGET_NOT_IN_FRONT, sends_keys
 from freefall.commands import parse_line
@@ -846,11 +846,13 @@ def test_mac_front_pid_is_none_when_lsappinfo_fails(monkeypatch):
     assert MacFrontApp().front_pid() is None
 
 
-def test_only_macos_has_a_front_app_reader(monkeypatch):
+def test_platform_front_app_reader(monkeypatch):
     monkeypatch.setattr(focus.sys, "platform", "win32")
-    assert make_front_app() is None
+    assert isinstance(make_front_app(), WindowsFrontApp)
     monkeypatch.setattr(focus.sys, "platform", "darwin")
     assert isinstance(make_front_app(), MacFrontApp)
+    monkeypatch.setattr(focus.sys, "platform", "linux")
+    assert make_front_app() is None
 
 
 # ------------------------------------------------ activation fallback

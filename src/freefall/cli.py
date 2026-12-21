@@ -945,7 +945,14 @@ async def _run_async(args, cfg: Config) -> int:
         return 2
     killswitch = KillSwitch()
     exec_backend = make_input_backend(live)
-    executor = Executor(exec_backend, clock, killswitch, live=live)
+    # On Windows the CLI opens cold apps itself: launch, then wait for the
+    # window to be ready, so input does not land on a half-started app.
+    opener = None
+    if live and sys.platform == "win32":
+        from .act.launch import make_opener
+
+        opener = make_opener()
+    executor = Executor(exec_backend, clock, killswitch, live=live, opener=opener)
     call_soon = asyncio.get_running_loop().call_soon_threadsafe
 
     def capture_lost() -> None:
@@ -1013,6 +1020,7 @@ async def _run_async(args, cfg: Config) -> int:
             language=cfg.stt_language,
             dry_run=not live,
             show_events=not args.quiet,
+            can_open_apps=opener is not None,
         ),
     )
 

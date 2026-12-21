@@ -135,6 +135,12 @@ OPEN_COMMAND_LINE = (
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )
+# The CLI launches cold apps itself (a Windows opener): it opens the app and
+# waits for its window before the next line runs, so typing lands in it.
+_CLI_OPEN_LINE = (
+    'open "Name"               (open or switch to an app or a folder: open "Notepad", open "Calculator", open "Downloads"); '
+    "it is launched and its window is waited for before the next line, so you can type into it right away\n"
+)
 
 # Background mode acts inside one app at a time without the user's focus or
 # pointer. Said every turn, because a model's habit is Spotlight first.
@@ -259,6 +265,7 @@ def system_prompt(
     platform: str | None = None,
     language: str = "",
     app_client: bool = False,
+    can_open_apps: bool = False,
     draw: bool = True,
     draw_visible: bool = False,
 ) -> str:
@@ -286,6 +293,9 @@ def system_prompt(
         prompt = prompt.replace(_MAC_SPOTLIGHT_LINE, _MAC_OPEN_LINES).replace(
             "wait MS ", OPEN_COMMAND_LINE + "wait MS ", 1
         )
+    if can_open_apps and not guide and platform != "macos":
+        # The CLI opens cold apps itself on Windows: list the open command.
+        prompt = prompt.replace("wait MS ", _CLI_OPEN_LINE + "wait MS ", 1)
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")
     if space == "norm1000":
